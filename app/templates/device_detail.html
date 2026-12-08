@@ -1,0 +1,288 @@
+{% extends "base.html" %}
+{% set cur_lang = lang | default('de') %}
+{% block title %}{{ device.serial_number }} – {{ t('app.title', cur_lang) }}{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+        <a href="/"
+           class="no-print inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-sm mb-3">
+            <i class="fa-solid fa-arrow-left"></i>
+            <span>{{ t('detail.back', cur_lang) }}</span>
+        </a>
+        <div class="flex items-center gap-3">
+            <h1 class="text-2xl font-bold text-slate-900 dark:text-white font-mono">{{ device.serial_number }}</h1>
+            {% if latest_job and latest_job.is_dry_run %}
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-600">DRY-RUN</span>
+            {% endif %}
+        </div>
+        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            {{ device.manufacturer or '–' }} {{ device.model or '' }} | {{ t('workflow.' ~ (device.workflow_type or 'autopilot_refurbish'), cur_lang) }} |
+            <span class="font-semibold
+                {% if device.current_state in ['AUTOPILOT_READY', 'LEASING_RETURN_READY'] %}text-emerald-600 dark:text-emerald-400
+                {% elif device.current_state == 'PENDING_APPROVAL' %}text-violet-600 dark:text-violet-400
+                {% elif device.current_state in ['FAILED', 'AI_DIAGNOSED'] %}text-rose-600 dark:text-rose-400
+                {% elif device.current_state == 'DRY_RUN_COMPLETE' %}text-amber-600 dark:text-amber-400
+                {% elif device.current_state == 'CANCELLED' %}text-slate-500
+                {% else %}text-indigo-600 dark:text-sky-400{% endif %}">{{ device.current_state }}</span>
+        </p>
+    </div>
+    <div class="no-print flex flex-wrap items-center gap-2.5">
+        <a href="/api/v1/export/audit.csv?serial={{ device.serial_number }}"
+           class="px-3.5 py-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-medium inline-flex items-center gap-1.5">
+            <i class="fa-solid fa-file-export"></i>
+            <span>{{ t('detail.export_csv', cur_lang) }}</span>
+        </a>
+        <button type="button" onclick="window.print()"
+            class="px-3.5 py-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-medium inline-flex items-center gap-1.5">
+            <i class="fa-solid fa-print"></i>
+            <span>{{ t('detail.print', cur_lang) }}</span>
+        </button>
+        <button type="button"
+            hx-post="/devices/{{ device.id }}/diagnose"
+            hx-vals='{"csrf_token": "{{ session.csrf_token }}"}'
+            hx-target="#ai-diagnosis-box"
+            hx-swap="afterbegin"
+            class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium inline-flex items-center gap-1.5">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span>{{ t('detail.ai_btn', cur_lang) }}</span>
+        </button>
+        {% if device.current_state == 'PENDING_APPROVAL' %}
+        <form method="post" action="/devices/{{ device.id }}/approve">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-play"></i>
+                <span>{{ t('detail.approve_btn', cur_lang) }}</span>
+            </button>
+        </form>
+        {% endif %}
+        {% if device.current_state in ['PENDING_APPROVAL', 'QUEUED', 'PREFLIGHT_RUNNING', 'BIOS_RESET_PENDING'] %}
+        <form method="post" action="/devices/{{ device.id }}/cancel">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-ban"></i>
+                <span>{{ t('detail.cancel_btn', cur_lang) }}</span>
+            </button>
+        </form>
+        {% endif %}
+        {% if profile.cmdb_writeback_enabled %}
+        <form method="post" action="/devices/{{ device.id }}/cmdb-status" class="flex items-center gap-2">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+            <select name="target_status" class="rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm">
+                {% for qs in profile.cmdb_writeback_quick_statuses %}
+                <option value="{{ qs }}">{{ qs }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-sm font-medium">
+                {{ t('writeback.send_btn', cur_lang) }}
+            </button>
+        </form>
+        {% endif %}
+        {% if has_cmdb_writeback_failure %}
+        <form method="post" action="/devices/{{ device.id }}/retry-cmdb-sync">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium">
+                {{ t('writeback.retry_btn', cur_lang) }}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if state_history %}
+<!-- Status-Zeitleiste & Dauer-Übersicht -->
+<div class="print-card bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-5 mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider flex items-center gap-2">
+            <i class="fa-regular fa-clock text-indigo-600 dark:text-indigo-400"></i>
+            <span>{{ t('detail.timeline_title', cur_lang) }}</span>
+        </div>
+        <div class="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mono">
+            {{ t('detail.total_duration', cur_lang) }}: <span class="text-indigo-600 dark:text-indigo-400">{{ total_duration_seconds | format_duration(cur_lang) }}</span>
+        </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+        {% for sh in state_history %}
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">
+            <span class="font-mono font-semibold text-slate-800 dark:text-slate-200">{{ sh.state }}</span>
+            <span class="text-slate-500 dark:text-slate-400 font-mono">{{ sh.calc_duration | format_duration(cur_lang) }}</span>
+        </div>
+        {% if not loop.last %}
+        <i class="fa-solid fa-arrow-right text-slate-400 text-[10px]"></i>
+        {% endif %}
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if device.current_state in ['FAILED', 'AI_DIAGNOSED', 'CANCELLED'] %}
+<!-- Fehlerbehandlung & Retry inkl. optionaler Metadaten-Korrektur -->
+<div class="no-print bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-xl p-5 mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div class="text-sm font-semibold text-rose-800 dark:text-rose-200 flex items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <span>{{ t('detail.retry_panel_title', cur_lang) }}</span>
+        </div>
+    </div>
+    <form method="post" action="/devices/{{ device.id }}/retry" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+        <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('table.ticket', cur_lang) }}</label>
+            <input type="text" name="ticket_ref" value="{{ latest_job.ticket_ref if latest_job and latest_job.ticket_ref else '' }}"
+                   class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm" />
+        </div>
+        {% if predefined_group_tags %}
+        <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('table.group_tag', cur_lang) }}</label>
+            <select name="target_group_tag" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm">
+                <option value="">–</option>
+                {% for gt in predefined_group_tags %}
+                <option value="{{ gt }}" {% if device.target_group_tag == gt %}selected{% endif %}>{{ gt }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        {% if device.workflow_type == 'leasing_return' %}
+        <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('table.rental_slip', cur_lang) }}</label>
+            <input type="text" name="rental_slip_number" value="{{ device.rental_slip_number or '' }}"
+                   class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm" />
+        </div>
+        <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('table.lease_end', cur_lang) }}</label>
+            <input type="date" name="lease_end_date" value="{{ device.lease_end_date or '' }}"
+                   class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm" />
+        </div>
+        {% endif %}
+        <div>
+            <button type="submit" class="w-full px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm">
+                <i class="fa-solid fa-rotate-right"></i>
+                <span>{{ t('detail.retry_btn', cur_lang) }}</span>
+            </button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+    <!-- Metadaten & Identitäten + Bearbeiten -->
+    <div class="print-card bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-5 text-sm space-y-4">
+        <div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider mb-2">{{ t('detail.identities', cur_lang) }}</div>
+            <div class="space-y-1.5">
+                <div><span class="text-slate-500 dark:text-slate-400">Intune Device ID:</span> <code class="text-xs text-slate-700 dark:text-slate-300">{{ device.intune_device_id or '–' }}</code></div>
+                <div><span class="text-slate-500 dark:text-slate-400">Entra Object ID:</span> <code class="text-xs text-slate-700 dark:text-slate-300">{{ device.entra_object_id or '–' }}</code></div>
+                <div><span class="text-slate-500 dark:text-slate-400">Autopilot ID:</span> <code class="text-xs text-slate-700 dark:text-slate-300">{{ device.autopilot_identity_id or '–' }}</code></div>
+            </div>
+        </div>
+
+        <form method="post" action="/devices/{{ device.id }}/update" class="no-print space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+            <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">{{ t('detail.edit_metadata', cur_lang) }}</div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">{{ t('table.ticket', cur_lang) }}</label>
+                <input type="text" name="ticket_ref" value="{{ latest_job.ticket_ref if latest_job and latest_job.ticket_ref else '' }}"
+                       class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm" />
+            </div>
+            {% if predefined_group_tags %}
+            <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">{{ t('table.group_tag', cur_lang) }}</label>
+                <select name="target_group_tag" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm">
+                    <option value="">–</option>
+                    {% for gt in predefined_group_tags %}
+                    <option value="{{ gt }}" {% if device.target_group_tag == gt %}selected{% endif %}>{{ gt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            {% if device.workflow_type == 'leasing_return' %}
+            <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">{{ t('table.rental_slip', cur_lang) }}</label>
+                <input type="text" name="rental_slip_number" value="{{ device.rental_slip_number or '' }}"
+                       class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm" />
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">{{ t('table.lease_end', cur_lang) }}</label>
+                <input type="date" name="lease_end_date" value="{{ device.lease_end_date or '' }}"
+                       class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm" />
+            </div>
+            {% endif %}
+            <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">{{ t('detail.note_label', cur_lang) }}</label>
+                <input type="text" name="note" placeholder="{{ t('detail.note_placeholder', cur_lang) }}"
+                       class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm" />
+            </div>
+            <button type="submit" class="w-full px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
+                <i class="fa-solid fa-floppy-disk mr-1"></i>{{ t('detail.save_metadata', cur_lang) }}
+            </button>
+        </form>
+
+        <!-- Schnelle Helpdesk-Notiz -->
+        <form method="post" action="/devices/{{ device.id }}/note" class="no-print space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ t('detail.add_note_title', cur_lang) }}</label>
+            <div class="flex gap-2">
+                <input type="text" name="note" required placeholder="{{ t('detail.note_placeholder', cur_lang) }}"
+                       class="flex-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm" />
+                <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 text-white text-xs font-medium">
+                    {{ t('detail.add_note_btn', cur_lang) }}
+                </button>
+            </div>
+        </form>
+
+        {% if session.get('role') == 'admin' %}
+        <!-- Admin Status-Override -->
+        <form method="post" action="/devices/{{ device.id }}/override-state" class="no-print space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+            <div class="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">{{ t('detail.override_title', cur_lang) }}</div>
+            <select name="target_state" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-mono">
+                {% for st in ['PENDING_APPROVAL','QUEUED','PRE_FLIGHT','BIOS_RESET_PENDING','WIPING','CLEANUP_CLOUD','AUTOPILOT_READY','LEASING_RETURN_READY','FAILED','CANCELLED'] %}
+                <option value="{{ st }}" {% if device.current_state == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+            </select>
+            <input type="text" name="reason" required placeholder="{{ t('detail.override_reason_placeholder', cur_lang) }}"
+                   class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm" />
+            <button type="submit" class="w-full px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">
+                {{ t('detail.override_btn', cur_lang) }}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    <div id="ai-diagnosis-box" class="lg:col-span-2 space-y-3">
+        {% for diag in diagnoses %}
+        {% include "partials/ai_diagnosis_card.html" %}
+        {% else %}
+        <div class="print-card p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm text-sm text-slate-500 dark:text-slate-400">
+            {{ t('detail.no_ai', cur_lang) }}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="print-card bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 text-sm font-semibold text-slate-800 dark:text-white">{{ t('detail.audit_log', cur_lang) }}</div>
+    <div class="divide-y divide-slate-200 dark:divide-slate-800">
+        {% for log in logs %}
+        <div class="p-4 text-sm {% if log.severity in ['ERROR', 'CRITICAL'] %}bg-rose-50/70 dark:bg-rose-950/30{% elif log.severity == 'WARN' %}bg-amber-50/70 dark:bg-amber-950/20{% endif %}">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="px-2 py-0.5 rounded font-semibold
+                        {% if log.severity in ['ERROR', 'CRITICAL'] %}bg-rose-100 dark:bg-rose-900 text-rose-800 dark:text-rose-200
+                        {% elif log.severity == 'WARN' %}bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200
+                        {% else %}bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300{% endif %}">{{ log.severity }}</span>
+                    <span class="font-mono text-indigo-600 dark:text-sky-400 font-semibold">{{ log.source }}</span>
+                    <span class="text-slate-500 dark:text-slate-400">State: {{ log.state_at_event }}</span>
+                </div>
+                <span class="text-xs text-slate-500 font-mono whitespace-nowrap">{{ log.timestamp | format_dt }}</span>
+            </div>
+            <div class="text-slate-800 dark:text-slate-200">{{ log.message }}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap gap-4">
+                {% if log.http_status %}<span>HTTP: <code>{{ log.http_status }}</code></span>{% endif %}
+                {% if log.graph_request_id %}<span>Graph Request-ID: <code>{{ log.graph_request_id }}</code></span>{% endif %}
+                {% if log.exit_code is not none %}<span>Exit-Code: <code>{{ log.exit_code }}</code></span>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

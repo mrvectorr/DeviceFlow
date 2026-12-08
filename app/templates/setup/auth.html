@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% set cur_lang = lang | default('de') %}
+{% block title %}{{ t('setup.auth.title', cur_lang) }} – {{ t('app.title', cur_lang) }}{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto mt-16 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 shadow-sm">
+    <h1 class="text-xl font-bold text-slate-900 dark:text-white mb-2">{{ t('setup.auth.title', cur_lang) }}</h1>
+    <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">{{ t('setup.auth.desc', cur_lang) }}</p>
+    {% if error %}
+    <div class="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/70 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-sm">{{ error }}</div>
+    {% endif %}
+    <form method="post" action="/setup/auth" class="space-y-4">
+        <div>
+            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">{{ t('setup.auth.token', cur_lang) }}</label>
+            <input type="password" name="bootstrap_token" required autofocus
+                class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm">
+            {{ t('setup.auth.submit', cur_lang) }}
+        </button>
+    </form>
+</div>
+{% endblock %}

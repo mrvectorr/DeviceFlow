@@ -1,0 +1,25 @@
+{% if result.ok %}
+<div class="p-4 rounded-xl bg-emerald-950/60 border border-emerald-700 text-emerald-200 text-sm space-y-2">
+    <div class="font-semibold">{{ result.message }}</div>
+    <div class="flex flex-wrap gap-1.5 pt-1">
+        {% for s in result.granted_scopes %}
+        <span class="px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-200 text-xs">{{ s }}</span>
+        {% endfor %}
+    </div>
+    <div class="pt-2">
+        <a href="/setup?step=2" class="inline-block px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+            Weiter zu Schritt 2 &rarr;
+        </a>
+    </div>
+</div>
+{% else %}
+<div class="p-4 rounded-xl bg-rose-950/60 border border-rose-700 text-rose-200 text-sm space-y-2">
+    <div class="font-semibold">Fehlerkategorie: {{ result.error_category }}</div>
+    <div>{{ result.message }}</div>
+    {% if result.missing_scopes %}
+    <div class="text-xs text-rose-300 pt-1">
+        Fehlende Scopes: {{ result.missing_scopes | join(', ') }}
+    </div>
+    {% endif %}
+</div>
+{% endif %}

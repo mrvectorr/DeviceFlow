@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% set cur_lang = lang | default('de') %}
+{% block title %}{{ t('print.title', cur_lang) }} – {{ t('app.title', cur_lang) }}{% endblock %}
+{% block content %}
+<style>
+@page {
+    size: A4 landscape;
+    margin: 14mm;
+}
+@media print {
+    body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .no-print {
+        display: none !important;
+    }
+    .print-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    .print-sheet thead {
+        display: table-header-group;
+    }
+    .print-sheet tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .print-signatures {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
+</style>
+
+<div class="no-print flex flex-wrap items-center justify-between gap-3 mb-6">
+    <a href="/leasing"
+       class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-sm">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>{{ t('nav.leasing', cur_lang) }}</span>
+    </a>
+    <button type="button" onclick="window.print()"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-sm">
+        <i class="fa-solid fa-print"></i>
+        <span>{{ t('print.btn', cur_lang) }}</span>
+    </button>
+</div>
+
+<div class="print-sheet bg-white text-slate-900 border border-slate-200 shadow-lg rounded-2xl p-8 space-y-6">
+    <!-- Dokumentenkopf -->
+    <div class="border-b-2 border-slate-300 pb-4 flex flex-wrap items-start justify-between gap-4">
+        <div class="flex items-center gap-3.5">
+            <svg viewBox="0 0 36 36" class="w-10 h-10 shrink-0" aria-hidden="true">
+                <rect x="2" y="2" width="32" height="32" rx="8" fill="#4f46e5" />
+                <path d="M9 12.5C9 11.67 9.67 11 10.5 11H25.5C26.33 11 27 11.67 27 12.5V21.5H9V12.5Z" fill="#ffffff" fill-opacity="0.92" />
+                <path d="M7 23H29L27.5 25.5H8.5L7 23Z" fill="#e0e7ff" />
+                <path d="M14 16.5L16.8 19L22.2 14" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+            <div>
+                <h1 class="text-xl font-bold text-slate-900 leading-tight">{{ t('print.title', cur_lang) }}</h1>
+                <p class="text-xs text-slate-600 font-medium mt-0.5">{{ t('app.title', cur_lang) }} &middot; {{ t('workflow.leasing_return', cur_lang) }}</p>
+            </div>
+        </div>
+        <div class="text-xs space-y-1 text-right text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-4 py-2.5">
+            <div><strong class="text-slate-900">{{ t('print.date', cur_lang) }}:</strong> <span class="font-mono">{{ protocol_date }}</span></div>
+            <div><strong class="text-slate-900">{{ t('print.rental_slip', cur_lang) }}:</strong> <span class="font-mono font-semibold">{{ rental_slip_number }}</span></div>
+            <div><strong class="text-slate-900">{{ t('print.count', cur_lang) }}:</strong> <span class="font-semibold">{{ devices | length }}</span></div>
+            <div><strong class="text-slate-900">{{ t('print.created_by', cur_lang) }}:</strong> <span>{{ created_by }}</span></div>
+        </div>
+    </div>
+
+    <!-- Gerätetabelle -->
+    <table class="w-full text-left text-xs border-collapse border border-slate-300 text-slate-900">
+        <thead>
+            <tr class="bg-slate-100 border-b border-slate-300 uppercase text-[11px] font-semibold text-slate-700">
+                <th class="py-2.5 px-2.5 border border-slate-300">{{ t('table.serial', cur_lang) }}</th>
+                <th class="py-2.5 px-2.5 border border-slate-300">{{ t('table.model', cur_lang) }}</th>
+                <th class="py-2.5 px-2.5 border border-slate-300">{{ t('table.rental_slip', cur_lang) }}</th>
+                <th class="py-2.5 px-2.5 border border-slate-300">{{ t('table.lease_end', cur_lang) }}</th>
+                <th class="py-2.5 px-2 border border-slate-300 text-center">{{ t('print.bios_reset', cur_lang) }}</th>
+                <th class="py-2.5 px-2 border border-slate-300 text-center">{{ t('print.wipe', cur_lang) }}</th>
+                <th class="py-2.5 px-2 border border-slate-300 text-center">{{ t('print.intune_del', cur_lang) }}</th>
+                <th class="py-2.5 px-2 border border-slate-300 text-center">{{ t('print.autopilot_del', cur_lang) }}</th>
+                <th class="py-2.5 px-2 border border-slate-300 text-center">{{ t('print.entra_del', cur_lang) }}</th>
+                <th class="py-2.5 px-2.5 border border-slate-300">{{ t('table.status', cur_lang) }}</th>
+            </tr>
+        </thead>
+        <tbody class="text-slate-900">
+            {% for d in devices %}
+            {% set intune_ok = d.current_state in ['CLEANUP_CLOUD','LEASING_RETURN_READY'] %}
+            <tr class="even:bg-slate-50">
+                <td class="py-2 px-2.5 border border-slate-300 font-mono font-semibold text-slate-900 whitespace-nowrap">{{ d.serial_number }}</td>
+                <td class="py-2 px-2.5 border border-slate-300 text-slate-700">{{ d.manufacturer or '–' }} {{ d.model or '' }}</td>
+                <td class="py-2 px-2.5 border border-slate-300 text-slate-700 whitespace-nowrap">{{ d.rental_slip_number or '–' }}</td>
+                <td class="py-2 px-2.5 border border-slate-300 font-mono text-slate-700 whitespace-nowrap">{{ d.lease_end_date or '–' }}</td>
+                <td class="py-2 px-2 border border-slate-300 text-center font-bold">{% if d.bios_ok %}<span class="text-emerald-700">&#10003;</span>{% else %}<span class="text-slate-400">&ndash;</span>{% endif %}</td>
+                <td class="py-2 px-2 border border-slate-300 text-center font-bold">{% if d.wipe_ok %}<span class="text-emerald-700">&#10003;</span>{% elif d.current_state == 'FAILED' %}<span class="text-rose-600">&#10007;</span>{% else %}<span class="text-slate-400">&ndash;</span>{% endif %}</td>
+                <td class="py-2 px-2 border border-slate-300 text-center font-bold">{% if intune_ok %}<span class="text-emerald-700">&#10003;</span>{% elif d.current_state == 'FAILED' %}<span class="text-rose-600">&#10007;</span>{% else %}<span class="text-slate-400">&ndash;</span>{% endif %}</td>
+                <td class="py-2 px-2 border border-slate-300 text-center font-bold">{% if d.cleanup_autopilot_done %}<span class="text-emerald-700">&#10003;</span>{% elif d.current_state == 'FAILED' %}<span class="text-rose-600">&#10007;</span>{% else %}<span class="text-slate-400">&ndash;</span>{% endif %}</td>
+                <td class="py-2 px-2 border border-slate-300 text-center font-bold">{% if d.cleanup_entra_done %}<span class="text-emerald-700">&#10003;</span>{% elif d.current_state == 'FAILED' %}<span class="text-rose-600">&#10007;</span>{% else %}<span class="text-slate-400">&ndash;</span>{% endif %}</td>
+                <td class="py-2 px-2.5 border border-slate-300 font-mono text-[11px] font-semibold text-slate-900 whitespace-nowrap">{{ d.current_state }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="10" class="py-6 text-center text-slate-500 border border-slate-300">{{ t('dashboard.empty', cur_lang) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Unterschriftsblock -->
+    <div class="print-signatures grid grid-cols-2 gap-12 pt-10 text-xs text-slate-700">
+        <div class="space-y-4">
+            <div class="font-semibold text-slate-900 text-sm">{{ t('print.sig_handed_title', cur_lang) }}</div>
+            <div class="grid grid-cols-2 gap-6 pt-4">
+                <div class="border-t border-slate-400 pt-1.5">{{ t('print.sig_date', cur_lang) }}</div>
+                <div class="border-t border-slate-400 pt-1.5">{{ t('print.sig_name', cur_lang) }}</div>
+            </div>
+            <div class="pt-6 border-t border-slate-400 pt-1.5">{{ t('print.sig_signature', cur_lang) }}</div>
+        </div>
+        <div class="space-y-4">
+            <div class="font-semibold text-slate-900 text-sm">{{ t('print.sig_received_title', cur_lang) }}</div>
+            <div class="grid grid-cols-2 gap-6 pt-4">
+                <div class="border-t border-slate-400 pt-1.5">{{ t('print.sig_date', cur_lang) }}</div>
+                <div class="border-t border-slate-400 pt-1.5">{{ t('print.sig_name', cur_lang) }}</div>
+            </div>
+            <div class="pt-6 border-t border-slate-400 pt-1.5">{{ t('print.sig_signature', cur_lang) }}</div>
+        </div>
+    </div>
+</div>
+{% endblock %}

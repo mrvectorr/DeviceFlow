@@ -1,0 +1,113 @@
+{% set cur_lang = lang | default('de') %}
+{% set cur_win = window | default('24h') %}
+{% set cur_state = filter_state | default('') %}
+{% set cur_q = search_q | default('') %}
+{% set cur_sort = sort_by | default('updated_at') %}
+{% set cur_dir = sort_dir | default('desc') %}
+
+{% macro sort_th(col_key, label) -%}
+    {% set next_dir = 'asc' if (cur_sort != col_key or cur_dir == 'desc') else 'desc' %}
+    <th class="px-4 py-3 whitespace-nowrap">
+        <a href="/?window={{ cur_win }}&state={{ cur_state }}&q={{ cur_q | urlencode }}&sort_by={{ col_key }}&sort_dir={{ next_dir }}"
+           class="inline-flex items-center gap-1 hover:text-indigo-600 dark:hover:text-indigo-400 select-none">
+            <span>{{ label }}</span>
+            {% if cur_sort == col_key %}
+            <i class="fa-solid {{ 'fa-sort-up' if cur_dir == 'asc' else 'fa-sort-down' }} text-indigo-600 dark:text-indigo-400"></i>
+            {% else %}
+            <i class="fa-solid fa-sort text-slate-300 dark:text-slate-600"></i>
+            {% endif %}
+        </a>
+    </th>
+{%- endmacro %}
+
+<table class="w-full text-left text-sm">
+    <thead class="bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+        <tr>
+            {{ sort_th('serial_number', t('table.serial', cur_lang)) }}
+            {{ sort_th('manufacturer', t('table.model', cur_lang)) }}
+            {{ sort_th('target_group_tag', t('table.group_tag', cur_lang)) }}
+            {{ sort_th('ticket_ref', t('table.ticket', cur_lang)) }}
+            {{ sort_th('triggered_by', t('table.triggered_by', cur_lang)) }}
+            {{ sort_th('current_state', t('table.status', cur_lang)) }}
+            {{ sort_th('updated_at', t('table.updated', cur_lang)) }}
+            <th class="px-4 py-3 text-right whitespace-nowrap">{{ t('table.actions', cur_lang) }}</th>
+        </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-[15px]">
+        {% for d in devices %}
+        <tr data-device-id="{{ d.id }}" data-state="{{ d.current_state }}"
+            class="hover:bg-slate-50 dark:hover:bg-slate-800/40 {% if d.current_state in ['FAILED', 'AI_DIAGNOSED'] %}bg-rose-50/60 dark:bg-rose-950/20{% endif %}">
+            <td class="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                <a href="/devices/{{ d.id }}" class="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">{{ d.serial_number }}</a>
+            </td>
+            <td class="px-4 py-3 text-sm text-slate-600 dark:text-slate-300">{{ d.manufacturer or '–' }} {{ d.model or '' }}</td>
+            <td class="px-4 py-3 text-xs">
+                {% if d.target_group_tag %}
+                <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">{{ d.target_group_tag }}</span>
+                {% else %}–{% endif %}
+            </td>
+            <td class="px-4 py-3 text-sm text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ d.latest_ticket or '–' }}</td>
+            <td class="px-4 py-3 text-sm text-slate-600 dark:text-slate-300">{{ d.latest_triggered_by or '–' }}</td>
+            <td class="px-4 py-3">
+                <a href="/devices/{{ d.id }}" class="inline-block group">
+                    {% if d.current_state in ['AUTOPILOT_READY', 'LEASING_RETURN_READY'] %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 group-hover:ring-2 group-hover:ring-emerald-400/50">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>{{ d.current_state }}
+                    </span>
+                    {% elif d.current_state == 'PENDING_APPROVAL' %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-violet-50 dark:bg-violet-950 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-600 group-hover:ring-2 group-hover:ring-violet-400/50">
+                        <span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span>{{ d.current_state }}
+                    </span>
+                    {% elif d.current_state in ['FAILED', 'AI_DIAGNOSED'] %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-600 group-hover:ring-2 group-hover:ring-rose-400/50">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>{{ d.current_state }}
+                    </span>
+                    {% elif d.current_state == 'DRY_RUN_COMPLETE' %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-600 group-hover:ring-2 group-hover:ring-amber-400/50">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>{{ d.current_state }}
+                    </span>
+                    {% elif d.current_state == 'CANCELLED' %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-600 group-hover:ring-2 group-hover:ring-slate-400/50">
+                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>{{ d.current_state }}
+                    </span>
+                    {% else %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-600 animate-pulse group-hover:ring-2 group-hover:ring-sky-400/50">
+                        <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>{{ d.current_state }}
+                    </span>
+                    {% endif %}
+                </a>
+                {% if d.current_state not in ['AUTOPILOT_READY', 'LEASING_RETURN_READY', 'FAILED', 'AI_DIAGNOSED', 'CANCELLED', 'DRY_RUN_COMPLETE'] %}
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
+                    <i class="fa-regular fa-clock mr-0.5"></i>{{ (d.state_entered_at or d.updated_at) | format_duration(cur_lang) }}
+                </div>
+                {% endif %}
+            </td>
+            <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono">{{ d.updated_at | format_dt }}</td>
+            <td class="px-4 py-3 text-right">
+                <div class="flex items-center justify-end gap-2 whitespace-nowrap">
+                    {% if d.current_state == 'PENDING_APPROVAL' and session %}
+                    <form method="post" action="/devices/{{ d.id }}/approve" class="inline-flex">
+                        <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                        <input type="hidden" name="next" value="/" />
+                        <button type="submit" title="{{ t('table.approve_tooltip', cur_lang) }}"
+                                class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-play text-[10px]"></i>
+                            <span>{{ t('table.approve_short', cur_lang) }}</span>
+                        </button>
+                    </form>
+                    {% endif %}
+                    <a href="/devices/{{ d.id }}"
+                       class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-sliders text-[10px]"></i>
+                        <span>{{ t('table.properties', cur_lang) }}</span>
+                    </a>
+                </div>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="8" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400 text-sm">{{ t('dashboard.empty', cur_lang) }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

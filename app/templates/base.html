@@ -1,0 +1,109 @@
+{% set cur_lang = lang | default('de') %}
+{% set cur_theme = theme | default('light') %}
+<!DOCTYPE html>
+<html lang="{{ cur_lang }}">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}{{ t('app.title', cur_lang) }}{% endblock %}</title>
+    <script>
+        (function() {
+            var serverTheme = "{{ cur_theme }}";
+            var stored = localStorage.getItem("ui_theme") || serverTheme || "light";
+            var isDark = stored === "dark" || (stored === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+            if (isDark) document.documentElement.classList.add("dark");
+            else document.documentElement.classList.remove("dark");
+            localStorage.setItem("ui_theme", stored);
+        })();
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = { darkMode: 'class' };
+    </script>
+    <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css" />
+    <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.14.3/dist/cdn.min.js"></script>
+    <style>
+        @media print {
+            body { background: #ffffff !important; color: #000000 !important; }
+            .no-print { display: none !important; }
+            .print-card { border: 1px solid #cbd5e1 !important; background: #ffffff !important; color: #000000 !important; box-shadow: none !important; }
+        }
+        @keyframes rowFlash {
+            0% { background-color: rgba(79, 70, 229, 0.22); }
+            100% { background-color: transparent; }
+        }
+        .row-flash { animation: rowFlash 2s ease-out; }
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen text-[15px] antialiased transition-colors duration-150"
+      x-data="{
+          toast: null,
+          isDark: document.documentElement.classList.contains('dark'),
+          toggleTheme() {
+              var next = this.isDark ? 'light' : 'dark';
+              localStorage.setItem('ui_theme', next);
+              document.documentElement.classList.toggle('dark', next === 'dark');
+              this.isDark = (next === 'dark');
+              var fd = new FormData();
+              fd.append('theme', next);
+              fd.append('next', window.location.pathname);
+              fetch('/preferences/theme', { method: 'POST', body: fd });
+          }
+      }"
+      @show-toast.window="toast = $event.detail; setTimeout(() => toast = null, 4000)"
+      hx-on:showToast="toast = event.detail; setTimeout(() => toast = null, 4000)">
+
+    <template x-if="toast">
+        <div class="no-print fixed bottom-5 right-5 z-50 px-5 py-3.5 rounded-xl border shadow-xl text-sm font-medium"
+             :class="toast.type === 'error' ? 'bg-rose-50 dark:bg-rose-950 border-rose-300 dark:border-rose-600 text-rose-800 dark:text-rose-100' : 'bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-600 text-emerald-800 dark:text-emerald-100'">
+            <span x-text="toast.message"></span>
+        </div>
+    </template>
+
+    <nav class="no-print border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-6">
+                <a href="/" class="flex items-center gap-2.5 font-bold text-slate-900 dark:text-white tracking-tight text-lg">
+                    <svg class="w-7 h-7 text-indigo-600 dark:text-indigo-400 shrink-0" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <rect x="3" y="5" width="26" height="17" rx="3" stroke="currentColor" stroke-width="2.2"/>
+                        <path d="M1.5 25.5H30.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                        <path d="M12 13.5L15 16.5L20.5 11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>{{ t('app.title', cur_lang) }}</span>
+                </a>
+                {% if session %}
+                {% set p = request.url.path %}
+                <div class="hidden md:flex items-center gap-1">
+                    <a href="/" class="px-3 py-2 rounded-lg text-sm font-medium {% if p == '/' %}bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">{{ t('nav.dashboard', cur_lang) }}</a>
+                    <a href="/leasing" class="px-3 py-2 rounded-lg text-sm font-medium {% if p.startswith('/leasing') %}bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">{{ t('nav.leasing', cur_lang) }}</a>
+                    <a href="/archive" class="px-3 py-2 rounded-lg text-sm font-medium {% if p.startswith('/archive') %}bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">{{ t('nav.archive', cur_lang) }}</a>
+                    <a href="/status" class="px-3 py-2 rounded-lg text-sm font-medium {% if p.startswith('/status') %}bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">{{ t('nav.status', cur_lang) }}</a>
+                    {% if session.get('role', 'admin') == 'admin' %}
+                    <a href="/settings" class="px-3 py-2 rounded-lg text-sm font-medium {% if p.startswith('/settings') %}bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">{{ t('nav.settings', cur_lang) }}</a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            <div class="flex items-center gap-3 text-sm">
+                <button type="button" @click="toggleTheme()" title="Theme"
+                        class="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400">
+                    <i x-show="!isDark" class="fa-solid fa-moon"></i>
+                    <i x-show="isDark" x-cloak class="fa-solid fa-sun"></i>
+                </button>
+                {% if session %}
+                <a href="/profile" class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 uppercase">{{ session.get('role', 'admin') }}</span>
+                    <span class="font-medium text-slate-700 dark:text-slate-200">{{ session.user }}</span>
+                </a>
+                <a href="/auth/logout" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm">{{ t('nav.logout', cur_lang) }}</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+    <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

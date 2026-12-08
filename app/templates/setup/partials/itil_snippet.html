@@ -1,0 +1,18 @@
+<div class="p-4 rounded-xl bg-slate-950 border border-sky-800 space-y-3" x-data="{ copied: false }">
+    <div class="flex items-center justify-between">
+        <span class="text-sm font-semibold text-sky-400">{{ preset.name }} konfiguriert</span>
+        <span class="text-xs text-slate-400">API-Key wird nur einmalig angezeigt!</span>
+    </div>
+    <p class="text-xs text-slate-300">{{ preset.workflow_hint }}</p>
+    <div class="text-xs space-y-1">
+        <div><span class="text-slate-400">Webhook URL:</span> <code class="text-emerald-300">{{ webhook_url }}</code></div>
+        <div><span class="text-slate-400">Header X-API-Key:</span> <code class="text-amber-300">{{ api_key }}</code></div>
+    </div>
+    <pre class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 overflow-x-auto">{{ payload_json }}</pre>
+    <button type="button"
+        @click="navigator.clipboard.writeText({{ payload_json | tojson }}); copied = true; setTimeout(() => copied = false, 2000)"
+        class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs text-white">
+        <span x-show="!copied">JSON-Payload kopieren</span>
+        <span x-show="copied" x-cloak class="text-emerald-400">Kopiert!</span>
+    </button>
+</div>

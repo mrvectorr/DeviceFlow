@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% set cur_lang = lang | default('de') %}
+{% block title %}{{ t('dashboard.title', cur_lang) }} – {{ t('app.title', cur_lang) }}{% endblock %}
+{% block content %}
+<div x-data="{ openModal: false, openExport: false, tab: 'single' }">
+
+    {% if profile.dry_run_mode %}
+    <div class="mb-6 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-500 text-amber-800 dark:text-amber-200 flex items-center justify-between">
+        <div class="text-sm font-semibold">{{ t('banner.dry_run', cur_lang) }}</div>
+        {% if session.get('role', 'admin') == 'admin' %}
+        <a href="/settings" class="text-xs font-semibold underline hover:opacity-80">{{ t('banner.change_in_settings', cur_lang) }}</a>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div class="flex items-center gap-3.5">
+            <h1 class="text-2xl font-bold text-slate-900 dark:text-white">{{ t('dashboard.title', cur_lang) }}</h1>
+            <div hx-get="/api/v1/health/details?compact=1" hx-trigger="load, every 15s" hx-swap="innerHTML"></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5"
+             x-data="{
+                countdown: 10,
+                cooldown: 0,
+                init() {
+                    setInterval(() => {
+                        if (this.cooldown > 0) this.cooldown--;
+                        this.countdown--;
+                        if (this.countdown <= 0) {
+                            this.countdown = 10;
+                            htmx.trigger('#devices-table-container', 'manualRefresh');
+                        }
+                    }, 1000);
+                },
+                manualRefresh() {
+                    if (this.cooldown > 0) return;
+                    this.cooldown = 5;
+                    this.countdown = 10;
+                    htmx.trigger('#devices-table-container', 'manualRefresh');
+                }
+             }">
+            <!-- Kompakte Auto-Refresh Info & 5s-Cooldown Button -->
+            <div class="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm overflow-hidden text-xs font-medium">
+                <span class="px-3 py-2 text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span x-text="'{{ t('dashboard.auto_refresh', cur_lang) }}: ' + countdown + 's'"></span>
+                </span>
+                <button type="button" @click="manualRefresh()" :disabled="cooldown > 0"
+                        :class="cooldown > 0 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-100 dark:hover:bg-slate-800'"
+                        class="px-3 py-2 border-l border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                    <i class="fa-solid fa-rotate" :class="cooldown > 0 ? 'fa-spin' : ''"></i>
+                    <span x-text="cooldown > 0 ? cooldown + 's' : '{{ t('dashboard.refresh_now', cur_lang) }}'"></span>
+                </button>
+            </div>
+
+            {% if counts.get('PENDING_APPROVAL', 0) > 0 %}
+            <form method="post" action="/devices/approve-bulk">
+                <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                <input type="hidden" name="next" value="/" />
+                <button type="submit" class="px-4 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold shadow-sm">
+                    {{ t('dashboard.approve_bulk', cur_lang) }} ({{ counts.get('PENDING_APPROVAL', 0) }})
+                </button>
+            </form>
+            {% endif %}
+            <button type="button" @click="openExport = true"
+               class="px-4 py-2.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium shadow-sm inline-flex items-center gap-2">
+                <i class="fa-solid fa-file-export"></i>
+                <span>{{ t('dashboard.export_csv', cur_lang) }}</span>
+            </button>
+            <button type="button" @click="openModal = true"
+                class="px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-sm">
+                {{ t('dashboard.start_device', cur_lang) }}
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 Klickbare ServiceDesk KPI-Karten -->
+    {% set active_cnt = counts.get('QUEUED', 0) + counts.get('PREFLIGHT_RUNNING', 0) + counts.get('BIOS_RESET_PENDING', 0) + counts.get('WIPE_TRIGGERED', 0) + counts.get('WIPING', 0) + counts.get('CLEANUP_CLOUD', 0) %}
+    {% set ready_cnt = counts.get('AUTOPILOT_READY', 0) + counts.get('LEASING_RETURN_READY', 0) %}
+    {% set failed_cnt = counts.get('FAILED', 0) + counts.get('AI_DIAGNOSED', 0) %}
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <a href="/?window=active" class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-5 hover:border-indigo-400 transition">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ t('dashboard.kpi.active', cur_lang) }}</div>
+            <div class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">{{ active_cnt }}</div>
+        </a>
+        <a href="/?window=active&state=PENDING_APPROVAL" class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-5 hover:border-violet-400 transition">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ t('dashboard.kpi.approval', cur_lang) }}</div>
+            <div class="text-2xl font-bold text-violet-600 dark:text-violet-400 mt-1">{{ counts.get('PENDING_APPROVAL', 0) }}</div>
+        </a>
+        <a href="/?window=24h&state=AUTOPILOT_READY" class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-5 hover:border-emerald-400 transition">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ t('dashboard.kpi.ready_24h', cur_lang) }}</div>
+            <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ ready_cnt }}</div>
+        </a>
+        <a href="/?window=24h&state=FAILED" class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-5 hover:border-rose-400 transition">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ t('dashboard.kpi.failed', cur_lang) }}</div>
+            <div class="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">{{ failed_cnt }}</div>
+        </a>
+    </div>
+
+    <!-- 5 Zeitfilter-Buttons + Volltext-Suche + Liste exportieren -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div class="flex flex-wrap items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm text-sm">
+            {% for wkey, wlbl in [
+                ('active', t('dashboard.window_active', cur_lang)),
+                ('24h', t('dashboard.window_24h', cur_lang)),
+                ('7d', t('dashboard.window_7d', cur_lang)),
+                ('30d', t('dashboard.window_30d', cur_lang)),
+                ('older', t('dashboard.window_older', cur_lang))
+            ] %}
+            <a href="/?window={{ wkey }}&state={{ filter_state }}&q={{ search_q | urlencode }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}"
+               class="px-3.5 py-1.5 rounded-lg font-medium {% if window == wkey %}bg-indigo-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}">{{ wlbl }}</a>
+            {% endfor %}
+        </div>
+        <div class="flex flex-wrap items-center gap-2 flex-1 justify-end">
+            <form method="get" action="/" class="flex flex-wrap flex-1 max-w-xl gap-2 justify-end">
+                <input type="hidden" name="window" value="{{ window }}" />
+                <input type="hidden" name="sort_by" value="{{ sort_by }}" />
+                <input type="hidden" name="sort_dir" value="{{ sort_dir }}" />
+                <div class="relative flex-1 min-w-[200px]">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs"></i>
+                    <input type="text" name="q" value="{{ search_q }}" placeholder="{{ t('dashboard.filter.search', cur_lang) }}"
+                        class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 pl-8 pr-3.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+                </div>
+                <select name="state" class="rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
+                    <option value="">{{ t('dashboard.filter.all_states', cur_lang) }}</option>
+                    {% for st in ['PENDING_APPROVAL','QUEUED','PREFLIGHT_RUNNING','BIOS_RESET_PENDING','WIPE_TRIGGERED','WIPING','CLEANUP_CLOUD','AUTOPILOT_READY','LEASING_RETURN_READY','DRY_RUN_COMPLETE','FAILED','AI_DIAGNOSED','CANCELLED'] %}
+                    <option value="{{ st }}" {% if filter_state == st %}selected{% endif %}>{{ st }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-slate-800 dark:bg-indigo-600 hover:bg-slate-700 dark:hover:bg-indigo-500 text-white text-sm font-medium">{{ t('dashboard.filter.apply', cur_lang) }}</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="devices-table-container"
+         class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl overflow-x-auto"
+         hx-get="/partials/devices-table?window={{ window }}&state={{ filter_state }}&q={{ search_q | urlencode }}&sort_by={{ sort_by }}&sort_dir={{ sort_dir }}"
+         hx-trigger="manualRefresh, devicesUpdated from:body"
+         hx-swap="innerHTML">
+        {% include "partials/devices_table.html" %}
+    </div>
+
+    <!-- Modal: + Gerät starten (Strikt nur Refurbishment / Cloud-Native + Group Tag) -->
+    <div x-show="openModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div @click.away="openModal = false" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-bold text-slate-900 dark:text-white">{{ t('modal.start.title', cur_lang) }}</h2>
+                <button type="button" @click="openModal = false" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xl leading-none">&times;</button>
+            </div>
+            <div class="flex border-b border-slate-200 dark:border-slate-800 mb-4 text-sm">
+                <button type="button" @click="tab = 'single'" :class="tab === 'single' ? 'border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500'" class="px-4 py-2">{{ t('modal.tab.single', cur_lang) }}</button>
+                <button type="button" @click="tab = 'bulk'" :class="tab === 'bulk' ? 'border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500'" class="px-4 py-2">{{ t('modal.tab.bulk', cur_lang) }}</button>
+            </div>
+
+            <form x-show="tab === 'single'" hx-post="/devices/start" hx-target="#start-result" hx-swap="innerHTML" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                <input type="hidden" name="mode" value="single" />
+                <input type="hidden" name="source_page" value="dashboard" />
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{{ t('modal.serial', cur_lang) }}</label>
+                    <input type="text" name="serial_number" required placeholder="PF3X9K12" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm uppercase focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{{ t('modal.ticket_optional', cur_lang) }}</label>
+                    <input type="text" name="ticket_ref" placeholder="INC0012345" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                {% if predefined_group_tags %}
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{{ t('modal.group_tag_optional', cur_lang) }}</label>
+                    <select name="target_group_tag" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500">
+                        <option value="">{{ t('modal.group_tag_none', cur_lang) }}</option>
+                        {% for gt in predefined_group_tags %}
+                        <option value="{{ gt }}">{{ gt }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+                <label class="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
+                    <input type="checkbox" name="is_dry_run" value="1" {% if profile.dry_run_mode %}checked{% endif %} class="rounded" />
+                    <span>{{ t('modal.dry_run', cur_lang) }}</span>
+                </label>
+                <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">{{ t('modal.submit_single', cur_lang) }}</button>
+            </form>
+
+            <form x-show="tab === 'bulk'" x-cloak hx-post="/devices/start" hx-encoding="multipart/form-data" hx-target="#start-result" hx-swap="innerHTML" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                <input type="hidden" name="mode" value="bulk" />
+                <input type="hidden" name="source_page" value="dashboard" />
+                <div>
+                    {% if predefined_group_tags %}
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{{ t('modal.bulk_hint_refurb', cur_lang) }}</label>
+                    <textarea name="bulk_text" rows="4" placeholder="SN12345&#10;SN67890;;Cloud-Native&#10;SN11111;INC-123;Standard-User" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500"></textarea>
+                    {% else %}
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{{ t('modal.serial', cur_lang) }} / {{ t('modal.ticket_optional', cur_lang) }}</label>
+                    <textarea name="bulk_text" rows="4" placeholder="SN12345&#10;SN67890;INC-123" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500"></textarea>
+                    {% endif %}
+                </div>
+                {% if predefined_group_tags %}
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{{ t('modal.group_tag_optional', cur_lang) }}</label>
+                    <select name="target_group_tag" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500">
+                        <option value="">{{ t('modal.group_tag_none', cur_lang) }}</option>
+                        {% for gt in predefined_group_tags %}
+                        <option value="{{ gt }}">{{ gt }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{{ t('modal.csv_upload', cur_lang) }}</label>
+                    <input type="file" name="csv_file" accept=".csv,.txt" class="text-sm text-slate-500 dark:text-slate-400" />
+                </div>
+                <label class="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
+                    <input type="checkbox" name="is_dry_run" value="1" {% if profile.dry_run_mode %}checked{% endif %} class="rounded" />
+                    <span>{{ t('modal.dry_run_all', cur_lang) }}</span>
+                </label>
+                <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">{{ t('modal.submit_bulk', cur_lang) }}</button>
+            </form>
+            <div id="start-result" class="mt-4"></div>
+        </div>
+    </div>
+
+    <!-- Modal: Excel CSV Export -->
+    <div x-show="openExport" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div @click.away="openExport = false" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-bold text-slate-900 dark:text-white">{{ t('modal.export.title', cur_lang) }}</h2>
+                <button type="button" @click="openExport = false" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xl leading-none">&times;</button>
+            </div>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t('modal.export.hint', cur_lang) }}</p>
+            <form method="get" action="/api/v1/export/audit.csv" class="space-y-4">
+                <input type="hidden" name="state" value="{{ filter_state }}" />
+                <input type="hidden" name="serial" value="{{ search_q }}" />
+                <div class="grid grid-cols-2 gap-2 text-sm">
+                    {% for key, lbl_key in csv_columns %}
+                    <label class="flex items-center gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <input type="checkbox" name="cols" value="{{ key }}" checked class="rounded" />
+                        <span>{{ t(lbl_key, cur_lang) }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                <button type="submit" @click="openExport = false" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">
+                    {{ t('modal.export.submit', cur_lang) }}
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const prevStates = new Map();
+    function snapshotStates() {
+        document.querySelectorAll('#devices-table-container tr[data-device-id]').forEach(tr => {
+            prevStates.set(tr.dataset.deviceId, tr.dataset.state);
+        });
+    }
+    snapshotStates();
+    document.body.addEventListener('htmx:afterSwap', function (evt) {
+        if (evt.target.id !== 'devices-table-container') return;
+        evt.target.querySelectorAll('tr[data-device-id]').forEach(tr => {
+            const oldState = prevStates.get(tr.dataset.deviceId);
+            if (oldState && oldState !== tr.dataset.state) {
+                tr.classList.add('row-flash');
+            }
+            prevStates.set(tr.dataset.deviceId, tr.dataset.state);
+        });
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,33 @@
+{
+    email {$ACME_EMAIL}
+}
+
+{$DOMAIN_NAME} {
+    # Für lokalen/LAN-Betrieb ohne öffentliche Domain diese Zeile aktivieren:
+    # tls internal
+
+    # Für Modus B (mTLS Client-Zertifikat via Intune SCEP CA):
+    # Lege das CA-Zertifikat unter docker/certs/intune-scep-ca.pem ab und aktiviere:
+    # tls {
+    #     client_auth {
+    #         mode verify_if_given
+    #         trust_pool file /etc/caddy/certs/intune-scep-ca.pem
+    #     }
+    # }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    reverse_proxy orchestrator:8000 {
+        # Header-Spoofing verhindern und verifizierten mTLS-Subject sauber weiterreichen
+        header_up -X-Client-Cert-CN
+        header_up -X-Client-Cert-Serial
+        header_up X-Client-Cert-CN {http.request.tls.client.subject}
+        header_up X-Client-Cert-Serial {http.request.tls.client.serial}
+    }
+}

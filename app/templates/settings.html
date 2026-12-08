@@ -1,0 +1,525 @@
+{% extends "base.html" %}
+{% set cur_lang = lang | default('de') %}
+{% set cur_theme = theme | default('light') %}
+{% block title %}{{ t('settings.title', cur_lang) }} – {{ t('app.title', cur_lang) }}{% endblock %}
+{% block content %}
+<div class="max-w-7xl mx-auto space-y-6 pb-20">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">{{ t('settings.title', cur_lang) }}</h1>
+        <div class="text-xs text-slate-500 dark:text-slate-400">
+            Tenant: <code class="text-slate-700 dark:text-slate-200">{{ tenant_id }}</code> | Client: <code class="text-slate-700 dark:text-slate-200">{{ client_id }}</code>
+        </div>
+    </div>
+
+    {% if saved %}
+    <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-sm font-medium">{{ t('settings.saved', cur_lang) }}</div>
+    {% endif %}
+    {% if demo_seeded %}
+    <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-sm font-medium">{{ t('settings.demo.seeded_toast', cur_lang, count=demo_n) }}</div>
+    {% endif %}
+    {% if demo_cleaned %}
+    <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-sm font-medium">{{ t('settings.demo.cleaned_toast', cur_lang, count=demo_n) }}</div>
+    {% endif %}
+
+    <!-- Kompakte Ein-Zeilen-Leiste: Sprache links | Ansicht rechts -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-4"
+         x-data="{
+            curLang: '{{ cur_lang }}',
+            curTheme: localStorage.getItem('ui_theme') || '{{ cur_theme }}',
+            async setLang(code) {
+                var fd = new FormData();
+                fd.append('lang', code);
+                await fetch('/preferences/language', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } });
+                window.location.reload();
+            },
+            async setTheme(th) {
+                this.curTheme = th;
+                localStorage.setItem('ui_theme', th);
+                var isDark = th === 'dark' || (th === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.classList.toggle('dark', isDark);
+                var fd = new FormData();
+                fd.append('theme', th);
+                await fetch('/preferences/theme', { method: 'POST', body: fd, headers: { 'Accept': 'application/json' } });
+            }
+         }">
+        <div class="flex items-center gap-3">
+            <span class="text-sm font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5 whitespace-nowrap">
+                <i class="fa-solid fa-globe text-indigo-600 dark:text-indigo-400"></i>
+                <span>{{ t('profile.lang', cur_lang) }}:</span>
+            </span>
+            <div class="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden">
+                <button type="button" @click="setLang('de')" :class="curLang === 'de' ? 'bg-indigo-600 text-white' : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'" class="px-3 py-1.5 text-sm font-semibold whitespace-nowrap">DE</button>
+                <button type="button" @click="setLang('en')" :class="curLang === 'en' ? 'bg-indigo-600 text-white' : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'" class="px-3 py-1.5 text-sm font-semibold whitespace-nowrap border-l border-slate-300 dark:border-slate-700">EN</button>
+            </div>
+        </div>
+        <div class="flex items-center gap-3">
+            <span class="text-sm font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ t('profile.appearance', cur_lang) }}:</span>
+            <div class="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden">
+                <button type="button" @click="setTheme('light')" :class="curTheme === 'light' ? 'bg-indigo-600 text-white' : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'" class="px-3 py-1.5 text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"><i class="fa-solid fa-sun"></i><span>{{ t('profile.theme.light', cur_lang) }}</span></button>
+                <button type="button" @click="setTheme('dark')" :class="curTheme === 'dark' ? 'bg-indigo-600 text-white' : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'" class="px-3 py-1.5 text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap border-l border-slate-300 dark:border-slate-700"><i class="fa-solid fa-moon"></i><span>{{ t('profile.theme.dark', cur_lang) }}</span></button>
+                <button type="button" @click="setTheme('system')" :class="curTheme === 'system' ? 'bg-indigo-600 text-white' : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'" class="px-3 py-1.5 text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap border-l border-slate-300 dark:border-slate-700"><i class="fa-solid fa-desktop"></i><span>{{ t('profile.theme.system', cur_lang) }}</span></button>
+            </div>
+        </div>
+    </div>
+
+    <form method="post" action="/settings" class="space-y-8">
+        <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+
+        <!-- Abschnitt 1: Dry-Run & Group Tags -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-5">
+                <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('settings.help.dry_run_title', cur_lang) }}</div>
+                <div class="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60">
+                    <label class="flex items-start gap-3 cursor-pointer">
+                        <input type="checkbox" name="dry_run_mode" value="1" {% if profile.dry_run_mode %}checked{% endif %} class="mt-1 rounded text-amber-600" />
+                        <div>
+                            <div class="text-[15px] font-semibold text-amber-800 dark:text-amber-300">{{ t('settings.dry_run_title', cur_lang) }}</div>
+                            <div class="text-sm text-slate-600 dark:text-slate-400 mt-0.5">{{ t('settings.dry_run_desc', cur_lang) }}</div>
+                        </div>
+                    </label>
+                </div>
+                <div>
+                    <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">{{ t('settings.group_tags', cur_lang) }}</label>
+                    <input type="text" name="autopilot_group_tags" value="{{ profile.autopilot_group_tags | join(', ') }}"
+                        class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px] focus:ring-2 focus:ring-indigo-500" />
+                </div>
+            </div>
+            <div class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-indigo-600 dark:text-indigo-400"></i>
+                    <span>{{ t('settings.help.dry_run_title', cur_lang) }}</span>
+                </div>
+                <p>{{ t('settings.help.dry_run_body', cur_lang) }}</p>
+                <p>{{ t('settings.help.group_tags_body', cur_lang) }}</p>
+                <div class="text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 text-slate-700 dark:text-slate-300">
+                    <strong>Intune:</strong> {{ t('settings.help.group_tags_path', cur_lang) }}
+                </div>
+            </div>
+        </div>
+
+        <!-- Abschnitt 2: CMDB-Status-Mapping & Start-Automatik -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-4">
+                <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('settings.cmdb_title', cur_lang) }}</div>
+                <div>
+                    <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">{{ t('settings.cmdb_field', cur_lang) }}</label>
+                    <input type="text" name="cmdb_status_field" value="{{ profile.cmdb_status_field }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px] focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                    <div>
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">{{ t('settings.cmdb_refurbish', cur_lang) }}</label>
+                        <input type="text" name="cmdb_refurbish_statuses" value="{{ profile.cmdb_refurbish_statuses | join(', ') }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px] focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                    <div>
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">{{ t('settings.cmdb_leasing', cur_lang) }}</label>
+                        <input type="text" name="cmdb_leasing_statuses" value="{{ profile.cmdb_leasing_statuses | join(', ') }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px] focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                </div>
+                <div class="space-y-2.5 text-[15px] text-slate-700 dark:text-slate-300 pt-1">
+                    <label class="flex items-center gap-2.5"><input type="checkbox" name="auto_start_refurbish" value="1" {% if profile.auto_start_refurbish %}checked{% endif %} class="rounded" /><span>{{ t('settings.auto_start_refurbish', cur_lang) }}</span></label>
+                    <label class="flex items-center gap-2.5"><input type="checkbox" name="auto_start_leasing" value="1" {% if profile.auto_start_leasing %}checked{% endif %} class="rounded" /><span>{{ t('settings.auto_start_leasing', cur_lang) }}</span></label>
+                </div>
+            </div>
+            <div class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-3 text-sm text-slate-600 dark:text-slate-300">
+                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-indigo-600 dark:text-indigo-400"></i>
+                    <span>{{ t('settings.help.cmdb_title', cur_lang) }}</span>
+                </div>
+                <p>{{ t('settings.help.cmdb_body', cur_lang) }}</p>
+                <div x-data="{ copied: false }" class="space-y-1.5">
+                    <div class="text-xs font-semibold text-slate-700 dark:text-slate-200">{{ t('settings.help.webhook_url_label', cur_lang) }}</div>
+                    <div class="flex items-center gap-1.5">
+                        <input type="text" readonly value="{{ app_base_url }}/api/v1/webhooks/cmdb"
+                               class="flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs font-mono text-slate-800 dark:text-slate-200" />
+                        <button type="button"
+                                @click="navigator.clipboard.writeText('{{ app_base_url }}/api/v1/webhooks/cmdb'); copied = true; setTimeout(() => copied = false, 2000)"
+                                class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium inline-flex items-center gap-1 shrink-0">
+                            <i class="fa-solid fa-copy"></i>
+                            <span x-text="copied ? '{{ t('settings.help.copied', cur_lang) }}' : '{{ t('settings.help.copy', cur_lang) }}'"></span>
+                        </button>
+                    </div>
+                </div>
+                <pre class="p-2.5 rounded-lg bg-slate-900 text-slate-200 text-xs overflow-x-auto">{"serial_number": "PF3X9K12", "cmdb_status": "Refurbish"}</pre>
+                <p>{{ t('settings.help.cmdb_mode_note', cur_lang) }}</p>
+            </div>
+        </div>
+
+        <!-- Abschnitt 3: CMDB Outbound Writeback (Einklappbar) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+             x-data='{
+                wbOpen: {{ "true" if profile.cmdb_writeback_enabled else "false" }},
+                presets: {{ writeback_presets | tojson }},
+                applyPreset(k) {
+                    const p = this.presets[k];
+                    if (!p) return;
+                    document.getElementById("cmdb_writeback_method").value = p.method;
+                    document.getElementById("cmdb_writeback_url").value = p.url;
+                    document.getElementById("cmdb_writeback_payload_template").value = p.payload;
+                }
+             }'>
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('writeback.title', cur_lang) }}</div>
+                    <label class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" name="cmdb_writeback_enabled" value="1" x-model="wbOpen" class="rounded" />
+                        <span>{{ t('writeback.enabled', cur_lang) }}</span>
+                    </label>
+                </div>
+                <p x-show="!wbOpen" class="text-sm text-slate-500 dark:text-slate-400">{{ t('settings.disabled_hint', cur_lang) }}</p>
+                <div x-show="wbOpen" x-cloak class="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.preset', cur_lang) }}</label>
+                            <select name="cmdb_writeback_preset" @change="applyPreset($event.target.value)" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-[15px]">
+                                {% for pk, pv in writeback_presets.items() %}
+                                <option value="{{ pk }}" {% if profile.cmdb_writeback_preset == pk %}selected{% endif %}>{{ pv.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.method', cur_lang) }}</label>
+                            <select id="cmdb_writeback_method" name="cmdb_writeback_method" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-[15px]">
+                                {% for m in ['PATCH','PUT','POST'] %}
+                                <option value="{{ m }}" {% if profile.cmdb_writeback_method == m %}selected{% endif %}>{{ m }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.auth_type', cur_lang) }}</label>
+                            <select id="cmdb_writeback_auth_type" name="cmdb_writeback_auth_type" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-[15px]">
+                                <option value="none" {% if profile.cmdb_writeback_auth_type == 'none' %}selected{% endif %}>None</option>
+                                <option value="bearer" {% if profile.cmdb_writeback_auth_type == 'bearer' %}selected{% endif %}>Bearer Token</option>
+                                <option value="api_key_header" {% if profile.cmdb_writeback_auth_type == 'api_key_header' %}selected{% endif %}>API-Key Header</option>
+                                <option value="basic" {% if profile.cmdb_writeback_auth_type == 'basic' %}selected{% endif %}>Basic Auth</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.url', cur_lang) }}</label>
+                        <input type="url" id="cmdb_writeback_url" name="cmdb_writeback_url" value="{{ profile.cmdb_writeback_url }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.auth_header', cur_lang) }}</label>
+                            <input type="text" id="cmdb_writeback_auth_header" name="cmdb_writeback_auth_header" value="{{ profile.cmdb_writeback_auth_header }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.auth_secret', cur_lang) }}</label>
+                            <input type="password" id="cmdb_writeback_secret" name="cmdb_writeback_secret" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.status_refurbish', cur_lang) }}</label>
+                            <input type="text" id="cmdb_writeback_status_refurbish" name="cmdb_writeback_status_refurbish" value="{{ profile.cmdb_writeback_status_refurbish }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.status_leasing', cur_lang) }}</label>
+                            <input type="text" name="cmdb_writeback_status_leasing" value="{{ profile.cmdb_writeback_status_leasing }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.quick_statuses', cur_lang) }}</label>
+                        <input type="text" name="cmdb_writeback_quick_statuses" value="{{ profile.cmdb_writeback_quick_statuses | join(', ') }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">{{ t('writeback.payload_template', cur_lang) }}</label>
+                        <textarea id="cmdb_writeback_payload_template" name="cmdb_writeback_payload_template" rows="3" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm font-mono">{{ profile.cmdb_writeback_payload_template }}</textarea>
+                    </div>
+                    <button type="button"
+                        hx-post="/settings/test-cmdb-writeback"
+                        hx-include="#cmdb_writeback_method, #cmdb_writeback_url, #cmdb_writeback_auth_type, #cmdb_writeback_auth_header, #cmdb_writeback_secret, #cmdb_writeback_payload_template, #cmdb_writeback_status_refurbish"
+                        hx-vals='{"csrf_token": "{{ session.csrf_token }}"}'
+                        hx-target="#writeback-test-result"
+                        hx-swap="innerHTML"
+                        class="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-sm font-medium">
+                        {{ t('writeback.test_btn', cur_lang) }}
+                    </button>
+                    <div id="writeback-test-result"></div>
+                </div>
+            </div>
+            <div x-show="wbOpen" x-cloak class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-indigo-600 dark:text-indigo-400"></i>
+                    <span>{{ t('settings.help.writeback_title', cur_lang) }}</span>
+                </div>
+                <p>{{ t('settings.help.writeback_body', cur_lang) }}</p>
+                <ul class="list-disc pl-4 space-y-1 text-xs">
+                    <li>{{ t('settings.help.writeback_freshservice', cur_lang) }}</li>
+                    <li>{{ t('settings.help.writeback_servicenow', cur_lang) }}</li>
+                    <li>{{ t('settings.help.writeback_snipeit', cur_lang) }}</li>
+                </ul>
+                <p class="font-mono text-xs bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">{{ t('settings.help.writeback_placeholders', cur_lang) }}</p>
+            </div>
+        </div>
+
+        <!-- Abschnitt 4: Teams-Benachrichtigungen (Einklappbar) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+             x-data="{ teamsOpen: {{ 'true' if profile.notify_webhook_url else 'false' }} }">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('settings.notify_title', cur_lang) }}</div>
+                    <label class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" x-model="teamsOpen" class="rounded" />
+                        <span>Aktiv / Konfigurieren</span>
+                    </label>
+                </div>
+                <p x-show="!teamsOpen" class="text-sm text-slate-500 dark:text-slate-400">{{ t('settings.disabled_hint', cur_lang) }}</p>
+                <div x-show="teamsOpen" x-cloak class="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div class="flex gap-2 items-end">
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Webhook-URL</label>
+                            <input type="url" id="notify_webhook_url" name="notify_webhook_url" value="{{ profile.notify_webhook_url }}"
+                                placeholder="https://prod-xx.westeurope.logic.azure.com:443/workflows/..."
+                                class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                        </div>
+                        <button type="button"
+                            hx-post="/settings/test-webhook"
+                            hx-include="#notify_webhook_url"
+                            hx-vals='{"csrf_token": "{{ session.csrf_token }}"}'
+                            hx-target="#webhook-test-result"
+                            hx-swap="innerHTML"
+                            class="px-4 py-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-sm font-medium whitespace-nowrap">
+                            {{ t('settings.notify_test', cur_lang) }}
+                        </button>
+                    </div>
+                    <div id="webhook-test-result"></div>
+                    <div class="flex flex-wrap items-center gap-6 text-[15px] text-slate-700 dark:text-slate-300">
+                        <label class="flex items-center gap-2"><input type="checkbox" name="notify_on_error" value="1" {% if profile.notify_on_error %}checked{% endif %} class="rounded" /><span>{{ t('settings.notify_on_error', cur_lang) }}</span></label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="notify_on_success" value="1" {% if profile.notify_on_success %}checked{% endif %} class="rounded" /><span>{{ t('settings.notify_on_success', cur_lang) }}</span></label>
+                        <select name="notify_lang" class="rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm">
+                            <option value="de" {% if profile.notify_lang == 'de' %}selected{% endif %}>Teams: DE</option>
+                            <option value="en" {% if profile.notify_lang == 'en' %}selected{% endif %}>Teams: EN</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div x-show="teamsOpen" x-cloak class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-indigo-600 dark:text-indigo-400"></i>
+                    <span>{{ t('settings.help.teams_title', cur_lang) }}</span>
+                </div>
+                <p>{{ t('settings.help.teams_body', cur_lang) }}</p>
+                <ol class="list-decimal list-inside space-y-1 text-xs">
+                    <li>{{ t('settings.guide.teams_1', cur_lang) }}</li>
+                    <li>{{ t('settings.guide.teams_2', cur_lang) }}</li>
+                    <li>{{ t('settings.guide.teams_3', cur_lang) }}</li>
+                    <li>{{ t('settings.guide.teams_4', cur_lang) }}</li>
+                </ol>
+            </div>
+        </div>
+
+        <!-- Abschnitt 5: Microsoft Graph / Intune & Hardware -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-4">
+                <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('settings.section.entra', cur_lang) }}</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                    <div>
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">Admin-Gruppe Object ID (OIDC)</label>
+                        <input type="text" name="admin_group_object_id" value="{{ admin_group_object_id }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                    </div>
+                    <div>
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">Helpdesk-Gruppe Object ID (OIDC)</label>
+                        <input type="text" name="helpdesk_group_object_id" value="{{ helpdesk_group_object_id }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">PreWipe Entra Group ID (SG-Autopilot-PreWipe-Pending)</label>
+                    <input type="text" name="prewipe_group_id" value="{{ profile.prewipe_group_id }}" required class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                    <div>
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">ITIL-Provider</label>
+                        <select name="itil_provider" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]">
+                            {% for key, p in presets.items() %}
+                            <option value="{{ key }}" {% if profile.itil_provider == key %}selected{% endif %}>{{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">BIOS-Passwort-Modus</label>
+                        <select name="bios_mode" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]">
+                            <option value="intune_native" {% if profile.bios_mode == 'intune_native' %}selected{% endif %}>Modus A: Intune-native</option>
+                            <option value="mtls_jit" {% if profile.bios_mode == 'mtls_jit' %}selected{% endif %}>Modus B: mTLS JiT</option>
+                        </select>
+                    </div>
+                </div>
+                <input type="password" name="bios_admin_pw" placeholder="Neues BIOS-Admin-Passwort (leer = unverändert)" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {% for v, label in [('lenovo','Lenovo'),('dell','Dell'),('hp','HP'),('surface','Surface')] %}
+                    <label class="flex items-center gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-sm">
+                        <input type="checkbox" name="vendors" value="{{ v }}" {% if v in profile.enabled_vendors %}checked{% endif %} class="rounded" />
+                        <span>{{ label }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-indigo-600 dark:text-indigo-400"></i>
+                    <span>{{ t('settings.help.entra_title', cur_lang) }}</span>
+                </div>
+                <p>{{ t('settings.help.entra_body', cur_lang) }}</p>
+                <div class="text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 space-y-1">
+                    <div><strong>Entra ID:</strong> {{ t('settings.help.entra_clickpath', cur_lang) }}</div>
+                    <div><strong>Intune:</strong> {{ t('settings.help.entra_remediation', cur_lang) }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Abschnitt 6: KI-Fehleranalyse (Einklappbar) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+             x-data="{ aiOpen: {{ 'true' if profile.auto_ai_diagnose else 'false' }} }">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('settings.section.ai', cur_lang) }}</div>
+                    <label class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" name="auto_ai_diagnose" value="1" x-model="aiOpen" class="rounded" />
+                        <span>Auto-KI-Fehlerdiagnose</span>
+                    </label>
+                </div>
+                <p x-show="!aiOpen" class="text-sm text-slate-500 dark:text-slate-400">{{ t('settings.disabled_hint', cur_lang) }}</p>
+                <div x-show="aiOpen" x-cloak class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Provider</label>
+                        <select name="ai_provider" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]">
+                            <option value="openai" {% if ai_provider == 'openai' %}selected{% endif %}>OpenAI</option>
+                            <option value="azure_openai" {% if ai_provider == 'azure_openai' %}selected{% endif %}>Azure OpenAI</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">API-Key</label>
+                        <input type="password" name="openai_api_key" placeholder="Neuer KI-API-Key (leer = unverändert)" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]" />
+                    </div>
+                </div>
+            </div>
+            <div x-show="aiOpen" x-cloak class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-indigo-600 dark:text-indigo-400"></i>
+                    <span>{{ t('settings.help.ai_title', cur_lang) }}</span>
+                </div>
+                <p>{{ t('settings.help.ai_body', cur_lang) }}</p>
+            </div>
+        </div>
+
+        <!-- Abschnitt 7: Zeitzone & Datumsformat -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-4">
+                <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('settings.section.datetime', cur_lang) }}</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                    <div>
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">{{ t('settings.datetime.tz_label', cur_lang) }}</label>
+                        <select name="timezone" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px]">
+                            {% for tz_opt in allowed_timezones %}
+                            <option value="{{ tz_opt }}" {% if profile.timezone == tz_opt %}selected{% endif %}>
+                                {% if tz_opt == 'system' %}{{ t('settings.datetime.tz_system', cur_lang) }}{% else %}{{ tz_opt }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">{{ t('settings.datetime.format_label', cur_lang) }}</label>
+                        <select name="datetime_format" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px] font-mono">
+                            {% for fmt_val, fmt_label in allowed_datetime_formats %}
+                            <option value="{{ fmt_val }}" {% if profile.datetime_format == fmt_val %}selected{% endif %}>{{ fmt_label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-clock text-indigo-600 dark:text-indigo-400"></i>
+                    <span>{{ t('settings.help.datetime_title', cur_lang) }}</span>
+                </div>
+                <p>{{ t('settings.help.datetime_body', cur_lang) }}</p>
+            </div>
+        </div>
+
+        <!-- Abschnitt 8: Datenaufbewahrung & Bereinigung -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-4">
+                <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('settings.section.retention', cur_lang) }}</div>
+                <div class="flex flex-wrap items-end gap-4">
+                    <div class="w-48">
+                        <label class="block text-[15px] font-medium text-slate-700 dark:text-slate-200 mb-1.5">{{ t('settings.retention.days_label', cur_lang) }}</label>
+                        <input type="number" name="retention_days" min="30" max="3650" value="{{ profile.retention_days | default(365) }}"
+                               class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-[15px] font-mono" />
+                    </div>
+                    <button type="button"
+                            hx-post="/settings/run-retention"
+                            hx-vals='{"csrf_token": "{{ session.csrf_token }}"}'
+                            hx-target="#retention-result"
+                            hx-swap="innerHTML"
+                            class="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-sm font-medium inline-flex items-center gap-2">
+                        <i class="fa-solid fa-broom"></i>
+                        <span>{{ t('settings.retention.run_now', cur_lang) }}</span>
+                    </button>
+                </div>
+                <div id="retention-result"></div>
+            </div>
+            <div class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-indigo-600 dark:text-indigo-400"></i>
+                    <span>{{ t('settings.help.retention_title', cur_lang) }}</span>
+                </div>
+                <p>{{ t('settings.help.retention_body', cur_lang) }}</p>
+            </div>
+        </div>
+
+        <!-- Sticky-Speichern-Leiste -->
+        <div class="sticky bottom-4 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-700 shadow-lg rounded-xl px-6 py-3.5 flex items-center justify-between">
+            <span class="text-sm text-slate-500 dark:text-slate-400">{{ t('settings.title', cur_lang) }}</span>
+            <button type="submit" class="px-6 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm">
+                <i class="fa-solid fa-floppy-disk mr-1.5"></i>{{ t('settings.save', cur_lang) }}
+            </button>
+        </div>
+    </form>
+
+    <!-- Abschnitt 9: Demo- & Testdaten (außerhalb des Hauptformulars) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" x-data="{ seeding: false }">
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="text-lg font-semibold text-slate-900 dark:text-white">{{ t('settings.section.demo', cur_lang) }}</div>
+                {% if demo_count > 0 %}
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>{{ t('settings.demo.status_active', cur_lang, count=demo_count) }}
+                </span>
+                {% else %}
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span>{{ t('settings.demo.status_empty', cur_lang) }}
+                </span>
+                {% endif %}
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <form method="post" action="/settings/demo-data/seed"
+                      onsubmit="return confirm('{{ t('settings.demo.confirm_seed', cur_lang) }}')"
+                      @submit="seeding = true">
+                    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                    <button type="submit" :disabled="seeding"
+                            class="px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm">
+                        <i class="fa-solid" :class="seeding ? 'fa-spinner fa-spin' : 'fa-database'"></i>
+                        <span x-text="seeding ? '{{ t('settings.demo.seeding', cur_lang) }}' : '{{ t('settings.demo.seed_btn', cur_lang) }}'"></span>
+                    </button>
+                </form>
+                <form method="post" action="/settings/demo-data/clean"
+                      onsubmit="return confirm('{{ t('settings.demo.confirm_clean', cur_lang) }}')">
+                    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                    <button type="submit" {% if demo_count == 0 %}disabled{% endif %}
+                            class="px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>{{ t('settings.demo.clean_btn', cur_lang) }}</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+        <div class="lg:col-span-5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+            <div class="font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <i class="fa-solid fa-flask text-indigo-600 dark:text-indigo-400"></i>
+                <span>{{ t('settings.help.demo_title', cur_lang) }}</span>
+            </div>
+            <p>{{ t('settings.help.demo_body', cur_lang) }}</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% set cur_lang = lang | default('de') %}
+{% set cur_q = q | default('') %}
+{% set cur_sort = sort_by | default('lease_end_date') %}
+{% set cur_dir = sort_dir | default('asc') %}
+
+{% macro leasing_th(col_key, label) -%}
+    {% set next_dir = 'asc' if (cur_sort != col_key or cur_dir == 'desc') else 'desc' %}
+    <th class="px-4 py-3 whitespace-nowrap">
+        <a href="/leasing?q={{ cur_q | urlencode }}&sort_by={{ col_key }}&sort_dir={{ next_dir }}"
+           class="inline-flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 select-none">
+            <span>{{ label }}</span>
+            {% if cur_sort == col_key %}
+            <i class="fa-solid {{ 'fa-sort-up' if cur_dir == 'asc' else 'fa-sort-down' }} text-indigo-600 dark:text-indigo-400"></i>
+            {% else %}
+            <i class="fa-solid fa-sort text-slate-300 dark:text-slate-600"></i>
+            {% endif %}
+        </a>
+    </th>
+{%- endmacro %}
+
+{% block title %}{{ t('leasing.title', cur_lang) }} – {{ t('app.title', cur_lang) }}{% endblock %}
+{% block content %}
+<div x-data="{ openModal: false, tab: 'single' }">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900 dark:text-white">{{ t('leasing.title', cur_lang) }}</h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{{ t('leasing.subtitle', cur_lang) }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="/api/v1/export/audit.csv?workflow_type=leasing_return&serial={{ cur_q | urlencode }}"
+               class="px-4 py-2.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium shadow-sm inline-flex items-center gap-2">
+                <i class="fa-solid fa-file-export"></i>
+                <span>{{ t('dashboard.export_csv', cur_lang) }}</span>
+            </a>
+            <a href="/leasing/print"
+               class="px-4 py-2.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium shadow-sm inline-flex items-center gap-2">
+                <i class="fa-solid fa-print"></i>
+                <span>{{ t('leasing.print_protocol', cur_lang) }}</span>
+            </a>
+            <button type="button" @click="openModal = true"
+                class="px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-sm">
+                {{ t('leasing.start_btn', cur_lang) }}
+            </button>
+        </div>
+    </div>
+
+    <!-- Suchfeld -->
+    <form method="get" action="/leasing" class="flex flex-wrap gap-2 mb-5 max-w-xl">
+        <input type="hidden" name="sort_by" value="{{ cur_sort }}" />
+        <input type="hidden" name="sort_dir" value="{{ cur_dir }}" />
+        <div class="relative flex-1 min-w-[240px]">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs"></i>
+            <input type="text" name="q" value="{{ cur_q }}" placeholder="{{ t('leasing.search_placeholder', cur_lang) }}"
+                class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 pl-8 pr-3.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-slate-800 dark:bg-indigo-600 hover:bg-slate-700 dark:hover:bg-indigo-500 text-white text-sm font-medium">{{ t('dashboard.filter.apply', cur_lang) }}</button>
+    </form>
+
+    <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                    {{ leasing_th('serial_number', t('table.serial', cur_lang)) }}
+                    {{ leasing_th('rental_slip_number', t('table.rental_slip', cur_lang)) }}
+                    {{ leasing_th('lease_end_date', t('table.lease_end', cur_lang)) }}
+                    {{ leasing_th('ticket_ref', t('table.ticket', cur_lang)) }}
+                    {{ leasing_th('triggered_by', t('table.triggered_by', cur_lang)) }}
+                    {{ leasing_th('current_state', t('table.status', cur_lang)) }}
+                    {{ leasing_th('updated_at', t('table.updated', cur_lang)) }}
+                    <th class="px-4 py-3 text-right whitespace-nowrap">{{ t('table.actions', cur_lang) }}</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-[15px]">
+                {% for d in devices %}
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td class="px-4 py-3 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                        <a href="/devices/{{ d.id }}" class="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline">{{ d.serial_number }}</a>
+                    </td>
+                    <td class="px-4 py-3 text-sm text-slate-700 dark:text-slate-200 whitespace-nowrap">{{ d.rental_slip_number or '–' }}</td>
+                    <td class="px-4 py-3 text-sm font-mono text-amber-700 dark:text-amber-300 whitespace-nowrap">{{ d.lease_end_date or '–' }}</td>
+                    <td class="px-4 py-3 text-sm text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ d.latest_ticket or '–' }}</td>
+                    <td class="px-4 py-3 text-sm text-slate-600 dark:text-slate-300">{{ d.latest_triggered_by or '–' }}</td>
+                    <td class="px-4 py-3">
+                        <a href="/devices/{{ d.id }}" class="inline-block group">
+                            {% if d.current_state == 'LEASING_RETURN_READY' %}
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 group-hover:ring-2 group-hover:ring-emerald-400/50">{{ d.current_state }}</span>
+                            {% elif d.current_state == 'PENDING_APPROVAL' %}
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-violet-50 dark:bg-violet-950 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-600 group-hover:ring-2 group-hover:ring-violet-400/50">{{ d.current_state }}</span>
+                            {% elif d.current_state in ['FAILED', 'AI_DIAGNOSED'] %}
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-600 group-hover:ring-2 group-hover:ring-rose-400/50">{{ d.current_state }}</span>
+                            {% elif d.current_state == 'DRY_RUN_COMPLETE' %}
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-600 group-hover:ring-2 group-hover:ring-amber-400/50">{{ d.current_state }}</span>
+                            {% else %}
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-600 group-hover:ring-2 group-hover:ring-sky-400/50">{{ d.current_state }}</span>
+                            {% endif %}
+                        </a>
+                        {% if d.current_state not in ['AUTOPILOT_READY', 'LEASING_RETURN_READY', 'FAILED', 'AI_DIAGNOSED', 'CANCELLED', 'DRY_RUN_COMPLETE'] %}
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
+                            <i class="fa-regular fa-clock mr-0.5"></i>{{ (d.state_entered_at or d.updated_at) | format_duration(cur_lang) }}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono">{{ d.updated_at | format_dt }}</td>
+                    <td class="px-4 py-3 text-right">
+                        <div class="flex items-center justify-end gap-2 whitespace-nowrap">
+                            {% if d.current_state == 'PENDING_APPROVAL' %}
+                            <form method="post" action="/devices/{{ d.id }}/approve" class="inline-flex">
+                                <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                                <input type="hidden" name="next" value="/leasing" />
+                                <button type="submit" title="{{ t('table.approve_tooltip', cur_lang) }}"
+                                        class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm">
+                                    <i class="fa-solid fa-play text-[10px]"></i>
+                                    <span>{{ t('table.approve_short', cur_lang) }}</span>
+                                </button>
+                            </form>
+                            {% endif %}
+                            <a href="/devices/{{ d.id }}"
+                               class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-sliders text-[10px]"></i>
+                                <span>{{ t('table.properties', cur_lang) }}</span>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="px-4 py-10 text-center text-slate-500 dark:text-slate-400 text-sm">{{ t('dashboard.empty', cur_lang) }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Modal: + Leasing-Rückgabe starten -->
+    <div x-show="openModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div @click.away="openModal = false" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-bold text-slate-900 dark:text-white">{{ t('modal.leasing.title', cur_lang) }}</h2>
+                <button type="button" @click="openModal = false" class="text-slate-400 hover:text-slate-700 dark:hover:text-white text-xl leading-none">&times;</button>
+            </div>
+            <div class="flex border-b border-slate-200 dark:border-slate-800 mb-4 text-sm">
+                <button type="button" @click="tab = 'single'" :class="tab === 'single' ? 'border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500'" class="px-4 py-2">{{ t('modal.tab.single', cur_lang) }}</button>
+                <button type="button" @click="tab = 'bulk'" :class="tab === 'bulk' ? 'border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-500'" class="px-4 py-2">{{ t('modal.tab.bulk', cur_lang) }}</button>
+            </div>
+
+            <form x-show="tab === 'single'" hx-post="/devices/start" hx-target="#leasing-start-result" hx-swap="innerHTML" class="space-y-3.5">
+                <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                <input type="hidden" name="mode" value="single" />
+                <input type="hidden" name="source_page" value="leasing" />
+                <input type="hidden" name="workflow_type" value="leasing_return" />
+                <input type="text" name="serial_number" required placeholder="{{ t('modal.serial', cur_lang) }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm uppercase focus:ring-2 focus:ring-indigo-500" />
+                <input type="text" name="rental_slip_number" placeholder="{{ t('modal.rental_slip_optional', cur_lang) }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500" />
+                <input type="date" name="lease_end_date" title="{{ t('modal.lease_end_optional', cur_lang) }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500" />
+                <input type="text" name="ticket_ref" placeholder="{{ t('modal.ticket_optional', cur_lang) }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500" />
+                <label class="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
+                    <input type="checkbox" name="is_dry_run" value="1" {% if profile.dry_run_mode %}checked{% endif %} class="rounded" />
+                    <span>{{ t('modal.dry_run', cur_lang) }}</span>
+                </label>
+                <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">{{ t('modal.submit_single', cur_lang) }}</button>
+            </form>
+
+            <form x-show="tab === 'bulk'" x-cloak hx-post="/devices/start" hx-encoding="multipart/form-data" hx-target="#leasing-start-result" hx-swap="innerHTML" class="space-y-3.5">
+                <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}" />
+                <input type="hidden" name="mode" value="bulk" />
+                <input type="hidden" name="source_page" value="leasing" />
+                <input type="hidden" name="workflow_type" value="leasing_return" />
+                <textarea name="bulk_text" rows="4" placeholder="{{ t('modal.bulk_hint_leasing', cur_lang) }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500"></textarea>
+                <input type="text" name="rental_slip_number" placeholder="{{ t('modal.rental_slip_optional', cur_lang) }}" class="w-full rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500" />
+                <label class="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
+                    <input type="checkbox" name="is_dry_run" value="1" {% if profile.dry_run_mode %}checked{% endif %} class="rounded" />
+                    <span>{{ t('modal.dry_run_all', cur_lang) }}</span>
+                </label>
+                <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">{{ t('modal.submit_bulk', cur_lang) }}</button>
+            </form>
+            <div id="leasing-start-result" class="mt-4"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

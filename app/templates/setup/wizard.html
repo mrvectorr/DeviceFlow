@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% set cur_lang = lang | default('de') %}
+{% block title %}{{ t('setup.wizard.title', cur_lang) }} ({{ step }}/4){% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto">
+    <div class="mb-8">
+        <div class="flex items-center justify-between mb-2">
+            <h1 class="text-2xl font-bold text-white">{{ t('setup.wizard.title', cur_lang) }}</h1>
+            <span class="text-xs font-medium text-sky-400">{{ t('setup.wizard.step_of', cur_lang, step=step) }}</span>
+        </div>
+        <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+            <div class="bg-sky-500 h-2 transition-all duration-300" style="width: {{ step * 25 }}%"></div>
+        </div>
+        <div class="grid grid-cols-4 text-xs text-slate-400 mt-2">
+            <a href="/setup?step=1" class="{% if step == 1 %}text-sky-400 font-semibold{% endif %}">{{ t('setup.wizard.s1', cur_lang) }}</a>
+            <a href="/setup?step=2" class="{% if step == 2 %}text-sky-400 font-semibold{% endif %}">{{ t('setup.wizard.s2', cur_lang) }}</a>
+            <a href="/setup?step=3" class="{% if step == 3 %}text-sky-400 font-semibold{% endif %}">{{ t('setup.wizard.s3', cur_lang) }}</a>
+            <a href="/setup?step=4" class="{% if step == 4 %}text-sky-400 font-semibold{% endif %}">{{ t('setup.wizard.s4', cur_lang) }}</a>
+        </div>
+    </div>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+        {% if step == 1 %}
+        <h2 class="text-lg font-semibold text-white mb-1">{{ t('setup.wizard.s1', cur_lang) }}</h2>
+        <p class="text-sm text-slate-400 mb-5">Microsoft Entra ID App Registration (inkl. Graph Permissions für Refurbish &amp; Leasing Cloud-Cleanup).</p>
+        <form hx-post="/setup/step1/test-graph" hx-target="#graph-result" hx-swap="innerHTML" class="space-y-4">
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Directory (Tenant) ID</label>
+                <input type="text" name="tenant_id" value="{{ tenant_id }}" required placeholder="00000000-0000-0000-0000-000000000000"
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Application (Client) ID</label>
+                <input type="text" name="client_id" value="{{ client_id }}" required placeholder="11111111-1111-1111-1111-111111111111"
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Client Secret</label>
+                <input type="password" name="client_secret" required
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            </div>
+            <div class="flex items-center justify-between pt-2">
+                <button type="submit" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium">
+                    {{ t('setup.wizard.test_graph', cur_lang) }}
+                </button>
+                <a href="/setup?step=2" class="text-sm text-slate-400 hover:text-white">&rarr;</a>
+            </div>
+        </form>
+        <div id="graph-result" class="mt-4"></div>
+
+        {% elif step == 2 %}
+        <h2 class="text-lg font-semibold text-white mb-1">{{ t('setup.wizard.s2', cur_lang) }}</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 my-4">
+            {% for key, p in presets.items() %}
+            <form hx-post="/setup/step2/preset" hx-target="#itil-snippet" hx-swap="innerHTML">
+                <input type="hidden" name="itil_provider" value="{{ key }}" />
+                <button type="submit" class="w-full text-left p-4 rounded-xl border border-slate-700 bg-slate-950 hover:border-sky-500 transition">
+                    <div class="font-semibold text-white text-sm">{{ p.name }}</div>
+                    <div class="text-xs text-slate-400 mt-1">{{ p.description }}</div>
+                </button>
+            </form>
+            {% endfor %}
+        </div>
+        <div id="itil-snippet" class="mt-4"></div>
+        <div class="flex justify-between pt-4 border-t border-slate-800 mt-6">
+            <a href="/setup?step=1" class="text-sm text-slate-400 hover:text-white">&larr;</a>
+            <a href="/setup?step=3" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium">&rarr;</a>
+        </div>
+
+        {% elif step == 3 %}
+        <h2 class="text-lg font-semibold text-white mb-1">{{ t('setup.wizard.s3', cur_lang) }}</h2>
+        <form hx-post="/setup/step3/hardware" hx-target="#hw-result" hx-swap="innerHTML" class="space-y-4 mt-4" x-data="{ mode: '{{ profile.bios_mode }}' }">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {% for v, label in [('lenovo','Lenovo'),('dell','Dell'),('hp','HP'),('surface','Surface')] %}
+                <label class="flex items-center gap-2 p-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm cursor-pointer">
+                    <input type="checkbox" name="vendors" value="{{ v }}" {% if v in profile.enabled_vendors %}checked{% endif %} class="rounded text-sky-500" />
+                    <span>{{ label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Entra Security Group Object ID (SG-Autopilot-PreWipe-Pending)</label>
+                <input type="text" name="prewipe_group_id" value="{{ prewipe_group_id }}" required placeholder="22222222-2222-2222-2222-222222222222"
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+                <select name="bios_mode" x-model="mode" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                    <option value="intune_native">Modus A: Intune-native OEM-Policy</option>
+                    <option value="mtls_jit">Modus B: Legacy JiT mTLS</option>
+                </select>
+            </div>
+            <div x-show="mode === 'mtls_jit'" x-cloak>
+                <input type="password" name="bios_admin_pw" placeholder="BIOS Admin Password"
+                    class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            </div>
+            <div class="flex justify-between pt-2">
+                <a href="/setup?step=2" class="text-sm text-slate-400 hover:text-white">&larr;</a>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium">{{ t('settings.save', cur_lang) }}</button>
+            </div>
+        </form>
+        <div id="hw-result" class="mt-4"></div>
+
+        {% elif step == 4 %}
+        <h2 class="text-lg font-semibold text-white mb-1">{{ t('setup.wizard.s4', cur_lang) }}</h2>
+        <form hx-post="/setup/step4/test-ai" hx-target="#ai-result" hx-swap="innerHTML" class="space-y-4 mt-4" x-data="{ provider: '{{ ai_provider }}' }">
+            <select name="ai_provider" x-model="provider" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                <option value="openai">OpenAI</option>
+                <option value="azure_openai">Azure OpenAI</option>
+            </select>
+            <input type="password" name="openai_api_key" placeholder="sk-..." class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            <div x-show="provider === 'openai'">
+                <input type="text" name="openai_model" value="gpt-4o-mini" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            </div>
+            <div x-show="provider === 'azure_openai'" x-cloak class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input type="text" name="azure_openai_endpoint" value="{{ azure_openai_endpoint }}" placeholder="https://res.openai.azure.com/" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+                <input type="text" name="azure_openai_deployment" value="{{ azure_openai_deployment }}" placeholder="gpt-4o-mini" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+            </div>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-sm font-medium">Test &amp; Save</button>
+        </form>
+        <div id="ai-result" class="mt-4"></div>
+        <form method="post" action="/setup/complete" class="flex justify-between items-center pt-6 mt-6 border-t border-slate-800">
+            <a href="/setup?step=3" class="text-sm text-slate-400 hover:text-white">&larr;</a>
+            <button type="submit" class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">
+                {{ t('setup.wizard.complete', cur_lang) }}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

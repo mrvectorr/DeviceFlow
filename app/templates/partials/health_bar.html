@@ -1,0 +1,44 @@
+{% set cur_lang = lang | default('de') %}
+<div x-data="{ openHealth: false }" class="mb-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm rounded-xl p-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+            <span class="font-semibold text-slate-800 dark:text-white">{{ t('health.title', cur_lang) }}:</span>
+            {% for label, item in [
+                (t('health.db', cur_lang), health.database),
+                (t('health.graph', cur_lang), health.graph_api),
+                (t('health.mode', cur_lang), health.operating_mode)
+            ] %}
+            <span class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full
+                {% if item.status == 'ok' %}bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800
+                {% elif item.status == 'warn' %}bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800
+                {% else %}bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800{% endif %}">
+                <span class="w-2 h-2 rounded-full {% if item.status == 'ok' %}bg-emerald-500{% elif item.status == 'warn' %}bg-amber-500{% else %}bg-rose-500{% endif %}"></span>
+                {{ label }}: {{ item.detail }}
+            </span>
+            {% endfor %}
+        </div>
+        <button type="button" @click="openHealth = !openHealth" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+            {{ t('health.toggle', cur_lang) }}
+        </button>
+    </div>
+
+    <div x-show="openHealth" x-cloak class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+        {% for label, item in [
+            (t('health.db', cur_lang), health.database),
+            (t('health.reconcile', cur_lang), health.reconciliation),
+            (t('health.graph', cur_lang), health.graph_api),
+            (t('health.notifications', cur_lang), health.notifications),
+            (t('health.cmdb_writeback', cur_lang), health.cmdb_writeback),
+            (t('health.ai_diagnose', cur_lang), health.ai_diagnose),
+            (t('health.mode', cur_lang), health.operating_mode)
+        ] %}
+        <div class="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full {% if item.status == 'ok' %}bg-emerald-500{% elif item.status == 'warn' %}bg-amber-500{% else %}bg-rose-500{% endif %}"></span>
+                <span class="font-medium text-slate-700 dark:text-slate-200">{{ label }}</span>
+            </div>
+            <span class="font-mono {% if item.status == 'ok' %}text-emerald-700 dark:text-emerald-300{% elif item.status == 'warn' %}text-amber-700 dark:text-amber-300{% else %}text-rose-700 dark:text-rose-300{% endif %}">{{ item.detail }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</div>

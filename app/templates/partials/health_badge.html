@@ -1,0 +1,14 @@
+{% set cur_lang = lang | default('de') %}
+<a href="/status"
+   title="{% if issues %}{{ issues | join(' | ') }}{% else %}{{ t('health.badge_ok', cur_lang) }}{% endif %}"
+   class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition hover:opacity-90
+   {% if overall == 'ok' %}bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800
+   {% elif overall == 'warn' %}bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800
+   {% else %}bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800{% endif %}">
+    <span class="w-2 h-2 rounded-full {% if overall == 'ok' %}bg-emerald-500{% elif overall == 'warn' %}bg-amber-500{% else %}bg-rose-500{% endif %}"></span>
+    <span>
+        {% if overall == 'ok' %}{{ t('health.badge_ok', cur_lang) }}
+        {% elif overall == 'warn' %}{{ t('health.badge_warn', cur_lang) }}
+        {% else %}{{ t('health.badge_error', cur_lang) }}{% endif %}
+    </span>
+</a>

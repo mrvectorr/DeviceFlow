@@ -1,0 +1,8 @@
+<div class="p-4 rounded-xl bg-indigo-950/50 border border-indigo-700 space-y-2">
+    <div class="flex items-center justify-between text-xs text-indigo-300">
+        <span class="font-semibold">KI-Fehlerdiagnose ({{ diag.model_used }})</span>
+        <span>{{ diag.created_at }}</span>
+    </div>
+    <div class="text-sm text-white"><strong>Ursache:</strong> {{ diag.root_cause }}</div>
+    <div class="text-sm text-emerald-300"><strong>Handlungsanweisung:</strong> {{ diag.recommended_action }}</div>
+</div>

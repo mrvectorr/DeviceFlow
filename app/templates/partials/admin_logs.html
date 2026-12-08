@@ -1,0 +1,16 @@
+{% set cur_lang = lang | default('de') %}
+<div class="bg-slate-950 text-slate-200 rounded-xl p-4 font-mono text-xs max-h-96 overflow-y-auto space-y-1.5 border border-slate-800">
+    {% for e in entries %}
+    <div class="flex items-start gap-2.5 py-1 border-b border-slate-900 last:border-0">
+        <span class="text-slate-500 shrink-0 whitespace-nowrap">{{ e.timestamp | format_dt }}</span>
+        <span class="px-1.5 py-0.5 rounded font-semibold shrink-0
+            {% if e.level in ['ERROR', 'CRITICAL'] %}bg-rose-950 text-rose-300 border border-rose-800
+            {% elif e.level == 'WARNING' %}bg-amber-950 text-amber-300 border border-amber-800
+            {% else %}bg-slate-800 text-slate-300{% endif %}">{{ e.level }}</span>
+        <span class="text-indigo-400 shrink-0">{{ e.logger }}:</span>
+        <span class="break-all {% if e.level in ['ERROR', 'CRITICAL'] %}text-rose-200{% elif e.level == 'WARNING' %}text-amber-200{% else %}text-slate-200{% endif %}">{{ e.message }}</span>
+    </div>
+    {% else %}
+    <div class="text-slate-500 py-4 text-center">{{ t('status.logs_empty', cur_lang) }}</div>
+    {% endfor %}
+</div>
